@@ -38,6 +38,7 @@ try {
     ensure_tasks_company_scope($connection);
     ensure_jobs_company_scope($connection);
     ensure_job_report_fields($connection);
+    ensure_warranty_job_numbering($connection);
     ensure_job_notes_company_scope($connection);
     ensure_job_attachments_company_scope($connection);
     ensure_job_photos_company_scope($connection);
@@ -109,6 +110,7 @@ function clear_disposable_application_data(PDO $connection): void
             'job_attachments',
             'job_notes',
             'jobs',
+            'warranty_job_sequences',
             'tasks',
             'locations',
             'customers',
@@ -235,6 +237,31 @@ function ensure_job_report_fields(PDO $connection): void
     ensure_column($connection, 'jobs', 'report_type', "ALTER TABLE jobs ADD COLUMN report_type VARCHAR(32) NOT NULL DEFAULT 'standard' AFTER job_type");
     ensure_column($connection, 'jobs', 'receipt_method', 'ALTER TABLE jobs ADD COLUMN receipt_method VARCHAR(32) DEFAULT NULL AFTER report_type');
     ensure_column($connection, 'jobs', 'shipment_number', 'ALTER TABLE jobs ADD COLUMN shipment_number VARCHAR(255) DEFAULT NULL AFTER receipt_method');
+}
+
+function ensure_warranty_job_numbering(PDO $connection): void
+{
+    $connection->exec(
+        'CREATE TABLE IF NOT EXISTS warranty_job_sequences (
+            company_id BIGINT UNSIGNED NOT NULL,
+            last_number INT UNSIGNED NOT NULL,
+            PRIMARY KEY (company_id),
+            CONSTRAINT fk_warranty_job_sequences_company
+                FOREIGN KEY (company_id) REFERENCES companies (id)
+                ON DELETE CASCADE
+                ON UPDATE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    ensure_column(
+        $connection,
+        'jobs',
+        'legacy_job_number',
+        "ALTER TABLE jobs ADD COLUMN legacy_job_number VARCHAR(50)
+         GENERATED ALWAYS AS (CASE WHEN job_number LIKE 'GAR-%' THEN NULL ELSE job_number END) STORED AFTER job_number"
+    );
+    ensure_index($connection, 'jobs', 'uq_jobs_legacy_job_number', 'ALTER TABLE jobs ADD UNIQUE KEY uq_jobs_legacy_job_number (legacy_job_number)');
+    ensure_index($connection, 'jobs', 'uq_jobs_company_job_number', 'ALTER TABLE jobs ADD UNIQUE KEY uq_jobs_company_job_number (company_id, job_number)');
+    ensure_index_absent($connection, 'jobs', 'uq_jobs_job_number', 'ALTER TABLE jobs DROP INDEX uq_jobs_job_number');
 }
 
 function ensure_job_notes_company_scope(PDO $connection): void

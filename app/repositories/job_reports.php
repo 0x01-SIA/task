@@ -403,12 +403,13 @@ function job_report_customer_rows(array $job, array $labels, string $language): 
     job_report_add_row($rows, $labels['customer_name'], (string) ($job['customer_name'] ?? ''));
     job_report_add_row($rows, $labels['customer_registration_number'], (string) ($job['customer_registration_number'] ?? ''));
     if (job_uses_receipt_workflow($job)) {
-        $receiptLabel = job_receipt_method_options($language)[$job['receipt_method'] ?? ''] ?? '';
+        $receiptLabel = job_receipt_method_options($language, job_is_warranty($job))[$job['receipt_method'] ?? ''] ?? '';
         job_report_add_row($rows, __('jobs.report.receipt_method', [], $language), $receiptLabel);
         if (job_is_courier_receipt($job)) {
             job_report_add_row($rows, __('jobs.report.shipment_number', [], $language), (string) ($job['shipment_number'] ?? ''));
         }
-    } else {
+    }
+    if (!job_uses_receipt_workflow($job) || job_is_on_site_receipt($job)) {
         job_report_add_row($rows, $labels['location_name'], (string) ($job['location_name'] ?? ''));
         job_report_add_row($rows, $labels['full_address'], (string) (location_address($job) ?? ''));
     }
@@ -710,13 +711,16 @@ function render_job_report_pdf(array $payload): string
     if (!job_is_courier_receipt($payload['job'])) {
         job_report_renderer_draw_confirmation_section($renderer, $payload);
         job_report_renderer_draw_legal_note($renderer, (string) ($payload['labels']['legal_note'] ?? ''));
-    } elseif ($payload['job']['report_type'] === 'goods_handover') {
+    } elseif (in_array($payload['job']['report_type'], ['goods_handover', 'warranty'], true)) {
         job_report_renderer_draw_legal_note($renderer, __('jobs.report.goods_handover_courier_footer', [], 'lv'));
     }
 
     $jpegPages = job_report_renderer_export_pages($renderer);
+    $documentTitle = job_is_warranty($payload['job'])
+        ? $payload['title'] . ' ' . $payload['job']['job_number']
+        : null;
 
-    return job_report_images_to_pdf($jpegPages);
+    return job_report_images_to_pdf($jpegPages, $documentTitle);
 }
 
 function job_report_renderer_create(array $payload): array
@@ -725,6 +729,7 @@ function job_report_renderer_create(array $payload): array
     $fontBold = $fontRegular;
     $accentColor = match ($payload['job']['report_type'] ?? 'standard') {
         'goods_handover' => [47, 133, 90],
+        'warranty' => [184, 59, 59],
         'repair_maintenance' => [220, 105, 28],
         default => [65, 109, 181],
     };
@@ -1506,7 +1511,7 @@ function job_report_renderer_add_footers(array &$renderer): void
 
 }
 
-function job_report_images_to_pdf(array &$jpegPages): string
+function job_report_images_to_pdf(array &$jpegPages, ?string $documentTitle = null): string
 {
     if ($jpegPages === []) {
         throw new RuntimeException('The report contains no pages.');
@@ -1543,6 +1548,13 @@ function job_report_images_to_pdf(array &$jpegPages): string
     }
 
     $objects[2] = '<< /Type /Pages /Count ' . count($kids) . ' /Kids [ ' . implode(' ', $kids) . ' ] >>';
+    $infoReference = '';
+    if ($documentTitle !== null) {
+        $encodedTitle = 'FEFF' . bin2hex(mb_convert_encoding($documentTitle, 'UTF-16BE', 'UTF-8'));
+        $objects[$nextObjectId] = '<< /Title <' . $encodedTitle . '> >>';
+        $infoReference = ' /Info ' . $nextObjectId . ' 0 R';
+    }
+
     ksort($objects);
 
     $pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
@@ -1563,7 +1575,7 @@ function job_report_images_to_pdf(array &$jpegPages): string
         $pdf .= sprintf('%010d 00000 n ', $offset) . "\n";
     }
 
-    $pdf .= "trailer\n<< /Size " . ($objectCount + 1) . " /Root 1 0 R >>\nstartxref\n" . $xrefOffset . "\n%%EOF";
+    $pdf .= "trailer\n<< /Size " . ($objectCount + 1) . " /Root 1 0 R" . $infoReference . " >>\nstartxref\n" . $xrefOffset . "\n%%EOF";
 
     return $pdf;
 }

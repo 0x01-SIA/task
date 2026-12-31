@@ -1310,15 +1310,17 @@ function job_report_type_options(?string $locale = null): array
         'standard' => __('jobs.report.standard', [], $locale),
         'repair_maintenance' => __('jobs.report.repair_maintenance', [], $locale),
         'goods_handover' => __('jobs.report.goods_handover', [], $locale),
+        'warranty' => __('jobs.report.warranty', [], $locale),
     ];
 }
 
-function job_receipt_method_options(?string $locale = null): array
+function job_receipt_method_options(?string $locale = null, bool $includeOnSite = false): array
 {
     return [
         'customer_delivery' => __('jobs.report.customer_delivery', [], $locale),
         'courier' => __('jobs.report.courier', [], $locale),
         'customer_collection' => __('jobs.report.customer_collection', [], $locale),
+        ...($includeOnSite ? ['on_site' => __('jobs.report.on_site', [], $locale)] : []),
     ];
 }
 
@@ -1327,9 +1329,24 @@ function job_is_repair_maintenance(array $job): bool
     return ($job['report_type'] ?? 'standard') === 'repair_maintenance';
 }
 
+function job_is_warranty(array $job): bool
+{
+    return ($job['report_type'] ?? 'standard') === 'warranty';
+}
+
+function job_has_warranty_number(array $job): bool
+{
+    return str_starts_with((string) ($job['job_number'] ?? ''), 'GAR-');
+}
+
+function job_is_on_site_receipt(array $job): bool
+{
+    return job_is_warranty($job) && ($job['receipt_method'] ?? null) === 'on_site';
+}
+
 function job_uses_receipt_workflow(array $job): bool
 {
-    return in_array($job['report_type'] ?? 'standard', ['repair_maintenance', 'goods_handover'], true);
+    return in_array($job['report_type'] ?? 'standard', ['repair_maintenance', 'goods_handover', 'warranty'], true);
 }
 
 function job_is_courier_receipt(array $job): bool
@@ -1347,7 +1364,7 @@ function validate_job_report_fields(array $job, bool $requireShipmentNumber = fa
         return [];
     }
 
-    if (!isset(job_receipt_method_options()[$job['receipt_method'] ?? ''])) {
+    if (!isset(job_receipt_method_options(null, job_is_warranty($job))[$job['receipt_method'] ?? ''])) {
         return ['receipt_method' => __('jobs.report.invalid_receipt_method')];
     }
 

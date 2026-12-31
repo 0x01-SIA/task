@@ -6,10 +6,17 @@ const shipmentNumberField = document.querySelector('[data-shipment-number-field]
 
 if (jobReportType && receiptMethodField && shipmentNumberField) {
     const receiptMethod = receiptMethodField.querySelector('select');
+    const onSiteOption = receiptMethod.querySelector('option[value="on_site"]');
     const shipmentNumber = shipmentNumberField.querySelector('input');
 
     const updateReceiptFields = () => {
         const usesReceiptWorkflow = jobReportType.selectedOptions[0]?.hasAttribute('data-uses-receipt-workflow') ?? false;
+        const isWarranty = jobReportType.value === 'warranty';
+        onSiteOption.hidden = !isWarranty;
+        onSiteOption.disabled = !isWarranty;
+        if (!isWarranty && receiptMethod.value === 'on_site') {
+            receiptMethod.value = '';
+        }
         const isCourier = usesReceiptWorkflow && receiptMethod.value === 'courier';
 
         receiptMethodField.hidden = !usesReceiptWorkflow;

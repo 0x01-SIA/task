@@ -9,6 +9,7 @@ $newCustomerUrl = app_url('/customers/create?' . http_build_query([
 $usesReceiptWorkflow = job_uses_receipt_workflow($values);
 $isCourier = job_is_courier_receipt($values);
 $isCompleted = ($job['status'] ?? '') === 'completed';
+$isWarranty = job_is_warranty($values);
 ?>
 <div class="d-grid gap-4">
     <section class="card shadow-sm border-0">
@@ -150,6 +151,9 @@ $isCompleted = ($job['status'] ?? '') === 'completed';
                         <label class="form-label" for="report_type"><?= h(__('jobs.report.type')) ?></label>
                         <select class="form-select<?= isset($errors['report_type']) ? ' is-invalid' : '' ?>" id="report_type" name="report_type" required>
                             <?php foreach (job_report_type_options() as $value => $label): ?>
+                                <?php if ($job !== null && job_has_warranty_number($job) !== ($value === 'warranty')) {
+                                    continue;
+                                } ?>
                                 <option
                                     value="<?= h($value) ?>"
                                     <?= job_uses_receipt_workflow(['report_type' => $value]) ? 'data-uses-receipt-workflow' : '' ?>
@@ -166,8 +170,12 @@ $isCompleted = ($job['status'] ?? '') === 'completed';
                         <label class="form-label" for="receipt_method"><?= h(__('jobs.report.receipt_method')) ?></label>
                         <select class="form-select<?= isset($errors['receipt_method']) ? ' is-invalid' : '' ?>" id="receipt_method" name="receipt_method" <?= $usesReceiptWorkflow ? 'required' : 'disabled' ?>>
                             <option value=""><?= h(__('jobs.report.select_receipt_method')) ?></option>
-                            <?php foreach (job_receipt_method_options() as $value => $label): ?>
-                                <option value="<?= h($value) ?>" <?= $values['receipt_method'] === $value ? 'selected' : '' ?>><?= h($label) ?></option>
+                            <?php foreach (job_receipt_method_options(null, true) as $value => $label): ?>
+                                <option
+                                    value="<?= h($value) ?>"
+                                    <?= $value === 'on_site' && !$isWarranty ? 'hidden disabled' : '' ?>
+                                    <?= $values['receipt_method'] === $value && ($value !== 'on_site' || $isWarranty) ? 'selected' : '' ?>
+                                ><?= h($label) ?></option>
                             <?php endforeach; ?>
                         </select>
                         <?php if (isset($errors['receipt_method'])): ?>

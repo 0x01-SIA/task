@@ -160,10 +160,21 @@ CREATE TABLE tasks (
         ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE warranty_job_sequences (
+    company_id BIGINT UNSIGNED NOT NULL,
+    last_number INT UNSIGNED NOT NULL,
+    PRIMARY KEY (company_id),
+    CONSTRAINT fk_warranty_job_sequences_company
+        FOREIGN KEY (company_id) REFERENCES companies (id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE jobs (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     company_id BIGINT UNSIGNED NOT NULL,
     job_number VARCHAR(50) NOT NULL,
+    legacy_job_number VARCHAR(50) GENERATED ALWAYS AS (CASE WHEN job_number LIKE 'GAR-%' THEN NULL ELSE job_number END) STORED,
     task_id BIGINT UNSIGNED DEFAULT NULL,
     customer_id BIGINT UNSIGNED NOT NULL,
     location_id BIGINT UNSIGNED NOT NULL,
@@ -186,7 +197,8 @@ CREATE TABLE jobs (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    UNIQUE KEY uq_jobs_job_number (job_number),
+    UNIQUE KEY uq_jobs_legacy_job_number (legacy_job_number),
+    UNIQUE KEY uq_jobs_company_job_number (company_id, job_number),
     UNIQUE KEY uq_jobs_id_company_id (id, company_id),
     KEY idx_jobs_company_id (company_id),
     KEY idx_jobs_task_id (task_id),

@@ -5,7 +5,7 @@
     </div>
     <div>
         <p class="info-label"><?= h(__('jobs.report.receipt_method')) ?></p>
-        <p class="mb-0"><?= h(job_receipt_method_options()[$job['receipt_method'] ?? ''] ?? __('common.not_available')) ?></p>
+        <p class="mb-0"><?= h(job_receipt_method_options(null, job_is_warranty($job))[$job['receipt_method'] ?? ''] ?? __('common.not_available')) ?></p>
     </div>
     <?php if (job_is_courier_receipt($job)): ?>
         <div>

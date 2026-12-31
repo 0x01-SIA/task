@@ -1009,9 +1009,11 @@ function validate_customer_confirmation_form(array $values, array $job, ?array $
     }
 
     if (!job_can_accept_customer_confirmation($job)) {
-        $courierMessageKey = job_is_repair_maintenance($job)
-            ? 'jobs.report.confirmation_skipped'
-            : 'jobs.report.goods_handover_confirmation_skipped';
+        $courierMessageKey = match (true) {
+            job_is_repair_maintenance($job) => 'jobs.report.confirmation_skipped',
+            job_is_warranty($job) => 'jobs.report.warranty_confirmation_skipped',
+            default => 'jobs.report.goods_handover_confirmation_skipped',
+        };
         $errors['status'] = job_is_courier_receipt($job)
             ? __($courierMessageKey)
             : 'Customer confirmation can only be recorded after the job is completed.';
@@ -4291,8 +4293,13 @@ try {
                 abort(419, 'Session expired', 'The form token is invalid or has expired.');
             }
 
-            $values = job_form_values($_POST);
+            $values = job_form_values($_POST, ['report_type' => $job['report_type']]);
             $errors = validate_job_form($values, (string) $job['status']);
+
+            if (job_has_warranty_number($job) !== job_is_warranty($values)) {
+                $errors['report_type'] = __('jobs.report.number_type_locked');
+                $values['report_type'] = $job['report_type'];
+            }
 
             if ($errors !== []) {
                 render('jobs/form', [

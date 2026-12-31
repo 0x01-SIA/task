@@ -83,6 +83,7 @@ function reset_database(PDO $connection): void
                 job_attachments,
                 job_notes,
                 jobs,
+                warranty_job_sequences,
                 tasks,
                 locations,
                 customers,

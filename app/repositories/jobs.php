@@ -269,6 +269,10 @@ function count_unscheduled_active_jobs(PDO $pdo, ?array $viewer = null): int
 function create_job(array $data): int
 {
     $connection = jobs_connection();
+    if (job_is_warranty($data)) {
+        return create_warranty_job($connection, $data);
+    }
+
     $numberPrefix = match ($data['report_type'] ?? 'standard') {
         'goods_handover' => 'PRC',
         'repair_maintenance' => 'REM',
@@ -279,72 +283,7 @@ function create_job(array $data): int
         $jobNumber = next_job_number($numberPrefix);
 
         try {
-            $statement = $connection->prepare(
-                'INSERT INTO jobs (
-                    company_id,
-                    job_number,
-                    task_id,
-                    customer_id,
-                    location_id,
-                    title,
-                    description,
-                    job_type,
-                    report_type,
-                    receipt_method,
-                    shipment_number,
-                    status,
-                    priority,
-                    assigned_user_id,
-                    planned_date,
-                    planned_start_time,
-                    estimated_duration_minutes,
-                    internal_notes,
-                    created_by_user_id
-                ) VALUES (
-                    :company_id,
-                    :job_number,
-                    :task_id,
-                    :customer_id,
-                    :location_id,
-                    :title,
-                    :description,
-                    :job_type,
-                    :report_type,
-                    :receipt_method,
-                    :shipment_number,
-                    :status,
-                    :priority,
-                    :assigned_user_id,
-                    :planned_date,
-                    :planned_start_time,
-                    :estimated_duration_minutes,
-                    :internal_notes,
-                    :created_by_user_id
-                )'
-            );
-            $statement->execute([
-                'company_id' => $data['company_id'],
-                'job_number' => $jobNumber,
-                'task_id' => $data['task_id'],
-                'customer_id' => $data['customer_id'],
-                'location_id' => $data['location_id'],
-                'title' => $data['title'],
-                'description' => $data['description'],
-                'job_type' => $data['job_type'],
-                'report_type' => $data['report_type'],
-                'receipt_method' => $data['receipt_method'],
-                'shipment_number' => $data['shipment_number'],
-                'status' => $data['status'],
-                'priority' => $data['priority'],
-                'assigned_user_id' => $data['assigned_user_id'],
-                'planned_date' => $data['planned_date'],
-                'planned_start_time' => $data['planned_start_time'],
-                'estimated_duration_minutes' => $data['estimated_duration_minutes'],
-                'internal_notes' => $data['internal_notes'],
-                'created_by_user_id' => $data['created_by_user_id'],
-            ]);
-
-            return (int) $connection->lastInsertId();
+            return insert_numbered_job($connection, $data, $jobNumber);
         } catch (PDOException $exception) {
             if (job_number_conflict($exception)) {
                 continue;
@@ -368,13 +307,116 @@ function create_job(array $data): int
     throw new RuntimeException('Unable to generate a unique job number.');
 }
 
+function create_warranty_job(PDO $connection, array $data): int
+{
+    $params = ['company_id' => $data['company_id']];
+    $connection->beginTransaction();
+
+    try {
+        // The upsert locks this company's counter until the job insert commits.
+        $advance = $connection->prepare(
+            'INSERT INTO warranty_job_sequences (company_id, last_number) VALUES (:company_id, 1)
+             ON DUPLICATE KEY UPDATE last_number = last_number + 1'
+        );
+        $advance->execute($params);
+
+        $read = $connection->prepare('SELECT last_number FROM warranty_job_sequences WHERE company_id = :company_id');
+        $read->execute($params);
+        $number = (int) $read->fetchColumn();
+
+        if ($number > 999999) {
+            throw new RuntimeException('The warranty job number sequence is exhausted.');
+        }
+
+        $jobId = insert_numbered_job($connection, $data, sprintf('GAR-%06d', $number));
+        $connection->commit();
+
+        return $jobId;
+    } catch (Throwable $exception) {
+        if ($connection->inTransaction()) {
+            $connection->rollBack();
+        }
+
+        throw $exception;
+    }
+}
+
+function insert_numbered_job(PDO $connection, array $data, string $jobNumber): int
+{
+    $statement = $connection->prepare(
+        'INSERT INTO jobs (
+            company_id,
+            job_number,
+            task_id,
+            customer_id,
+            location_id,
+            title,
+            description,
+            job_type,
+            report_type,
+            receipt_method,
+            shipment_number,
+            status,
+            priority,
+            assigned_user_id,
+            planned_date,
+            planned_start_time,
+            estimated_duration_minutes,
+            internal_notes,
+            created_by_user_id
+        ) VALUES (
+            :company_id,
+            :job_number,
+            :task_id,
+            :customer_id,
+            :location_id,
+            :title,
+            :description,
+            :job_type,
+            :report_type,
+            :receipt_method,
+            :shipment_number,
+            :status,
+            :priority,
+            :assigned_user_id,
+            :planned_date,
+            :planned_start_time,
+            :estimated_duration_minutes,
+            :internal_notes,
+            :created_by_user_id
+        )'
+    );
+    $statement->execute([
+        'company_id' => $data['company_id'],
+        'job_number' => $jobNumber,
+        'task_id' => $data['task_id'],
+        'customer_id' => $data['customer_id'],
+        'location_id' => $data['location_id'],
+        'title' => $data['title'],
+        'description' => $data['description'],
+        'job_type' => $data['job_type'],
+        'report_type' => $data['report_type'],
+        'receipt_method' => $data['receipt_method'],
+        'shipment_number' => $data['shipment_number'],
+        'status' => $data['status'],
+        'priority' => $data['priority'],
+        'assigned_user_id' => $data['assigned_user_id'],
+        'planned_date' => $data['planned_date'],
+        'planned_start_time' => $data['planned_start_time'],
+        'estimated_duration_minutes' => $data['estimated_duration_minutes'],
+        'internal_notes' => $data['internal_notes'],
+        'created_by_user_id' => $data['created_by_user_id'],
+    ]);
+
+    return (int) $connection->lastInsertId();
+}
+
 function update_job(int $id, array $data): bool
 {
     $awaitingShipment = job_is_courier_receipt($data) && $data['shipment_number'] === null;
     $statement = jobs_connection()->prepare(
         "UPDATE jobs
-         SET company_id = :company_id,
-             task_id = :task_id,
+         SET task_id = :task_id,
              customer_id = :customer_id,
              location_id = :location_id,
              title = :title,
@@ -391,11 +433,14 @@ function update_job(int $id, array $data): bool
              estimated_duration_minutes = :estimated_duration_minutes,
              internal_notes = :internal_notes
          WHERE id = :id
+           AND company_id = :company_id
+           AND (job_number LIKE 'GAR-%') = :is_warranty
            AND (status <> 'completed' OR :awaiting_shipment = 0)"
     );
     $statement->execute([
         'id' => $id,
         'company_id' => $data['company_id'],
+        'is_warranty' => (int) job_is_warranty($data),
         'task_id' => $data['task_id'],
         'customer_id' => $data['customer_id'],
         'location_id' => $data['location_id'],
@@ -415,9 +460,16 @@ function update_job(int $id, array $data): bool
         'internal_notes' => $data['internal_notes'],
     ]);
 
-    return !$awaitingShipment
-        || $statement->rowCount() > 0
-        || (find_job_by_id($id)['status'] ?? null) !== 'completed';
+    if ($statement->rowCount() > 0) {
+        return true;
+    }
+
+    $job = find_job_by_id($id);
+
+    return $job !== null
+        && (int) $job['company_id'] === (int) $data['company_id']
+        && job_has_warranty_number($job) === job_is_warranty($data)
+        && (!$awaitingShipment || $job['status'] !== 'completed');
 }
 
 function cancel_job(int $id): void
@@ -654,11 +706,12 @@ function complete_worker_job(int $jobId, int $viewerId, string $viewerRole): boo
             WHERE id = :id
               AND status = 'in_progress'
               AND (
-                  report_type NOT IN ('repair_maintenance', 'goods_handover')
+                  report_type NOT IN ('repair_maintenance', 'goods_handover', 'warranty')
                   OR (
                       receipt_method IN ('customer_delivery', 'courier', 'customer_collection')
                       AND (receipt_method <> 'courier' OR NULLIF(TRIM(shipment_number), '') IS NOT NULL)
                   )
+                  OR (report_type = 'warranty' AND receipt_method = 'on_site')
               )";
     $params = ['id' => $jobId];
     $sql .= scoped_company_sql('company_id', $params, current_user(), false);

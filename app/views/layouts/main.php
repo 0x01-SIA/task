@@ -361,7 +361,7 @@ $mobileDrawerId = 'mobile-nav-drawer';
         </div>
     </footer>
 
-    <script src="<?= htmlspecialchars(asset_url('js/app.js?v=4'), ENT_QUOTES, 'UTF-8') ?>"></script>
+    <script src="<?= htmlspecialchars(asset_url('js/app.js?v=5'), ENT_QUOTES, 'UTF-8') ?>"></script>
     <script>
         if ('serviceWorker' in navigator && window.isSecureContext) {
             window.addEventListener('load', () => {
