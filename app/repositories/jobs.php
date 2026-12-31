@@ -269,9 +269,10 @@ function count_unscheduled_active_jobs(PDO $pdo, ?array $viewer = null): int
 function create_job(array $data): int
 {
     $connection = jobs_connection();
+    $numberPrefix = job_is_repair_maintenance($data) ? 'REM' : 'JOB';
 
     for ($attempt = 0; $attempt < 5; $attempt++) {
-        $jobNumber = next_job_number();
+        $jobNumber = next_job_number($numberPrefix);
 
         try {
             $statement = $connection->prepare(
@@ -706,24 +707,18 @@ function create_job_note(int $jobId, ?int $userId, string $note): void
     ]);
 }
 
-function next_job_number(): string
+function next_job_number(string $prefix = 'JOB'): string
 {
     try {
-        $statement = jobs_connection()->query(
-            "SELECT job_number
+        $statement = jobs_connection()->prepare(
+            "SELECT MAX(CAST(SUBSTRING_INDEX(job_number, '-', -1) AS UNSIGNED))
              FROM jobs
-             WHERE job_number REGEXP '^JOB-[0-9]{6}$'
-             ORDER BY CAST(SUBSTRING(job_number, 5) AS UNSIGNED) DESC
-             LIMIT 1"
+             WHERE job_number REGEXP :pattern"
         );
-        $lastNumber = $statement->fetchColumn();
-        $nextValue = 1;
+        $statement->execute(['pattern' => '^' . $prefix . '-[0-9]{6,}$']);
+        $nextValue = (int) $statement->fetchColumn() + 1;
 
-        if (is_string($lastNumber) && preg_match('/^JOB-([0-9]{6})$/', $lastNumber, $matches) === 1) {
-            $nextValue = ((int) $matches[1]) + 1;
-        }
-
-        return sprintf('JOB-%06d', $nextValue);
+        return sprintf('%s-%06d', $prefix, $nextValue);
     } catch (PDOException $exception) {
         error_log(sprintf('[jobs.numbering] Failed to generate next job number: %s', $exception->getMessage()));
 

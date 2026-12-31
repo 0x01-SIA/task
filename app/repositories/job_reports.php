@@ -721,6 +721,7 @@ function job_report_renderer_create(array $payload): array
 {
     $fontRegular = job_report_font_path();
     $fontBold = $fontRegular;
+    $accentColor = job_is_repair_maintenance($payload['job']) ? [220, 105, 28] : [65, 109, 181];
     $pageWidth = 1240;
     $pageHeight = 1754;
     $margin = 86;
@@ -748,7 +749,7 @@ function job_report_renderer_create(array $payload): array
             'text' => imagecolorallocate($page, 34, 39, 46),
             'muted' => imagecolorallocate($page, 108, 117, 125),
             'line' => imagecolorallocate($page, 224, 228, 233),
-            'accent' => imagecolorallocate($page, 65, 109, 181),
+            'accent' => imagecolorallocate($page, ...$accentColor),
             'soft' => imagecolorallocate($page, 247, 249, 252),
             'panel' => imagecolorallocate($page, 250, 251, 253),
         ],
