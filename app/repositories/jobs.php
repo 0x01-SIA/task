@@ -269,7 +269,11 @@ function count_unscheduled_active_jobs(PDO $pdo, ?array $viewer = null): int
 function create_job(array $data): int
 {
     $connection = jobs_connection();
-    $numberPrefix = job_is_repair_maintenance($data) ? 'REM' : 'JOB';
+    $numberPrefix = match ($data['report_type'] ?? 'standard') {
+        'goods_handover' => 'PRC',
+        'repair_maintenance' => 'REM',
+        default => 'JOB',
+    };
 
     for ($attempt = 0; $attempt < 5; $attempt++) {
         $jobNumber = next_job_number($numberPrefix);
