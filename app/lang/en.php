@@ -11,6 +11,23 @@ return [
         'generic' => 'Something went wrong. Please try again later.',
     ],
     'jobs' => [
+        'report' => [
+            'type' => 'Report type',
+            'standard' => 'Standard installation',
+            'repair_maintenance' => 'Equipment repair/maintenance report',
+            'receipt_method' => 'Receipt method',
+            'select_receipt_method' => 'Select a receipt method',
+            'customer_delivery' => 'Customer delivery',
+            'courier' => 'Courier',
+            'customer_collection' => 'Collection at customer address',
+            'shipment_number' => 'Shipment number',
+            'invalid_type' => 'Select a valid report type.',
+            'invalid_receipt_method' => 'Select a valid receipt method.',
+            'invalid_shipment_number' => 'Enter a shipment number of up to 255 characters on one line.',
+            'required_shipment_number' => 'Enter a shipment number before completing this job.',
+            'confirmation_skipped' => 'Courier repair jobs do not require customer confirmation.',
+            'edit_conflict' => 'The job was completed while you were editing. Enter a shipment number and save again.',
+        ],
         'status' => [
             'draft' => 'Draft',
             'planned' => 'Planned',

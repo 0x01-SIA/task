@@ -1,9 +1,9 @@
-const CACHE_VERSION = 'task-app-static-v2';
+const CACHE_VERSION = 'task-app-static-v3';
 const CACHE_PREFIX = 'task-app-';
 const OFFLINE_URL = '/offline.html';
 const OPTIONAL_STATIC_ASSET_PATHS = [
     '/assets/css/app.css',
-    '/assets/js/app.js',
+    '/assets/js/app.js?v=3',
     '/assets/images/task-app-icon.png',
     '/assets/images/icons/icon-192.png',
     '/assets/images/icons/icon-512.png',

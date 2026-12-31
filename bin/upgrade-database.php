@@ -37,6 +37,7 @@ try {
     ensure_locations_company_scope($connection);
     ensure_tasks_company_scope($connection);
     ensure_jobs_company_scope($connection);
+    ensure_job_report_fields($connection);
     ensure_job_notes_company_scope($connection);
     ensure_job_attachments_company_scope($connection);
     ensure_job_photos_company_scope($connection);
@@ -227,6 +228,13 @@ function ensure_jobs_company_scope(PDO $connection): void
     ensure_index($connection, 'jobs', 'uq_jobs_id_company_id', 'ALTER TABLE jobs ADD UNIQUE KEY uq_jobs_id_company_id (id, company_id)');
     ensure_index($connection, 'jobs', 'idx_jobs_company_id', 'ALTER TABLE jobs ADD KEY idx_jobs_company_id (company_id)');
     ensure_foreign_key($connection, 'jobs', 'fk_jobs_company', 'ALTER TABLE jobs ADD CONSTRAINT fk_jobs_company FOREIGN KEY (company_id) REFERENCES companies (id) ON DELETE RESTRICT ON UPDATE CASCADE');
+}
+
+function ensure_job_report_fields(PDO $connection): void
+{
+    ensure_column($connection, 'jobs', 'report_type', "ALTER TABLE jobs ADD COLUMN report_type VARCHAR(32) NOT NULL DEFAULT 'standard' AFTER job_type");
+    ensure_column($connection, 'jobs', 'receipt_method', 'ALTER TABLE jobs ADD COLUMN receipt_method VARCHAR(32) DEFAULT NULL AFTER report_type');
+    ensure_column($connection, 'jobs', 'shipment_number', 'ALTER TABLE jobs ADD COLUMN shipment_number VARCHAR(255) DEFAULT NULL AFTER receipt_method');
 }
 
 function ensure_job_notes_company_scope(PDO $connection): void

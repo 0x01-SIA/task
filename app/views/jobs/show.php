@@ -76,6 +76,7 @@ $materialRouteBase = '/jobs/' . $job['id'] . '/materials';
                     <p class="info-label">Job Type</p>
                     <p class="mb-0"><?= h(job_type_label((string) $job['job_type'])) ?></p>
                 </div>
+                <?php require base_path('app/views/jobs/receipt-details.php'); ?>
                 <div>
                     <p class="info-label">Priority</p>
                     <p class="mb-0"><?= h(job_priority_label((string) $job['priority'])) ?></p>

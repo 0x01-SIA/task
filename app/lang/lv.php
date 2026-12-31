@@ -11,6 +11,23 @@ return [
         'generic' => 'Kaut kas nogāja greizi. Lūdzu, mēģiniet vēlreiz vēlāk.',
     ],
     'jobs' => [
+        'report' => [
+            'type' => 'Akta veids',
+            'standard' => 'Standarta uzstādīšana',
+            'repair_maintenance' => 'Iekārtu remonta/apkopes akts',
+            'receipt_method' => 'Saņemšanas veids',
+            'select_receipt_method' => 'Izvēlieties saņemšanas veidu',
+            'customer_delivery' => 'Klienta piegāde',
+            'courier' => 'Kurjerpasts',
+            'customer_collection' => 'Saņemšana klienta adresē',
+            'shipment_number' => 'Sūtījuma numurs',
+            'invalid_type' => 'Izvēlieties derīgu akta veidu.',
+            'invalid_receipt_method' => 'Izvēlieties derīgu saņemšanas veidu.',
+            'invalid_shipment_number' => 'Ievadiet sūtījuma numuru vienā rindā, nepārsniedzot 255 rakstzīmes.',
+            'required_shipment_number' => 'Pirms darba pabeigšanas ievadiet sūtījuma numuru.',
+            'confirmation_skipped' => 'Kurjerpasta remonta darbiem klienta apstiprinājums nav nepieciešams.',
+            'edit_conflict' => 'Darbs tika pabeigts rediģēšanas laikā. Ievadiet sūtījuma numuru un saglabājiet vēlreiz.',
+        ],
         'status' => [
             'draft' => 'Melnraksts',
             'planned' => 'Ieplānots',

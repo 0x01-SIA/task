@@ -1304,6 +1304,61 @@ function job_priority_options(): array
     ];
 }
 
+function job_report_type_options(?string $locale = null): array
+{
+    return [
+        'standard' => __('jobs.report.standard', [], $locale),
+        'repair_maintenance' => __('jobs.report.repair_maintenance', [], $locale),
+    ];
+}
+
+function job_receipt_method_options(?string $locale = null): array
+{
+    return [
+        'customer_delivery' => __('jobs.report.customer_delivery', [], $locale),
+        'courier' => __('jobs.report.courier', [], $locale),
+        'customer_collection' => __('jobs.report.customer_collection', [], $locale),
+    ];
+}
+
+function job_is_repair_maintenance(array $job): bool
+{
+    return ($job['report_type'] ?? 'standard') === 'repair_maintenance';
+}
+
+function job_is_courier_repair(array $job): bool
+{
+    return job_is_repair_maintenance($job) && ($job['receipt_method'] ?? null) === 'courier';
+}
+
+function validate_job_report_fields(array $job, bool $requireShipmentNumber = false): array
+{
+    if (!isset(job_report_type_options()[$job['report_type'] ?? 'standard'])) {
+        return ['report_type' => __('jobs.report.invalid_type')];
+    }
+
+    if (!job_is_repair_maintenance($job)) {
+        return [];
+    }
+
+    if (!isset(job_receipt_method_options()[$job['receipt_method'] ?? ''])) {
+        return ['receipt_method' => __('jobs.report.invalid_receipt_method')];
+    }
+
+    if (job_is_courier_repair($job)) {
+        $shipmentNumber = $job['shipment_number'] ?? '';
+        if (!is_string($shipmentNumber) || preg_match('/\A[^\p{Cc}]{0,255}\z/u', $shipmentNumber) !== 1) {
+            return ['shipment_number' => __('jobs.report.invalid_shipment_number')];
+        }
+
+        if ($requireShipmentNumber && trim($shipmentNumber) === '') {
+            return ['shipment_number' => __('jobs.report.required_shipment_number')];
+        }
+    }
+
+    return [];
+}
+
 function task_priority_options(): array
 {
     return job_priority_options();

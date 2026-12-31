@@ -144,6 +144,9 @@ function find_job_by_id(int $id, ?array $viewer = null): ?array
                 j.title,
                 j.description,
                 j.job_type,
+                j.report_type,
+                j.receipt_method,
+                j.shipment_number,
                 j.status,
                 j.priority,
                 j.assigned_user_id,
@@ -281,6 +284,9 @@ function create_job(array $data): int
                     title,
                     description,
                     job_type,
+                    report_type,
+                    receipt_method,
+                    shipment_number,
                     status,
                     priority,
                     assigned_user_id,
@@ -298,6 +304,9 @@ function create_job(array $data): int
                     :title,
                     :description,
                     :job_type,
+                    :report_type,
+                    :receipt_method,
+                    :shipment_number,
                     :status,
                     :priority,
                     :assigned_user_id,
@@ -317,6 +326,9 @@ function create_job(array $data): int
                 'title' => $data['title'],
                 'description' => $data['description'],
                 'job_type' => $data['job_type'],
+                'report_type' => $data['report_type'],
+                'receipt_method' => $data['receipt_method'],
+                'shipment_number' => $data['shipment_number'],
                 'status' => $data['status'],
                 'priority' => $data['priority'],
                 'assigned_user_id' => $data['assigned_user_id'],
@@ -351,10 +363,11 @@ function create_job(array $data): int
     throw new RuntimeException('Unable to generate a unique job number.');
 }
 
-function update_job(int $id, array $data): void
+function update_job(int $id, array $data): bool
 {
+    $awaitingShipment = job_is_courier_repair($data) && $data['shipment_number'] === null;
     $statement = jobs_connection()->prepare(
-        'UPDATE jobs
+        "UPDATE jobs
          SET company_id = :company_id,
              task_id = :task_id,
              customer_id = :customer_id,
@@ -362,14 +375,18 @@ function update_job(int $id, array $data): void
              title = :title,
              description = :description,
              job_type = :job_type,
-             status = :status,
+             report_type = :report_type,
+             receipt_method = :receipt_method,
+             shipment_number = :shipment_number,
+             status = CASE WHEN status IN ('draft', 'planned') THEN COALESCE(:planning_status, status) ELSE status END,
              priority = :priority,
              assigned_user_id = :assigned_user_id,
              planned_date = :planned_date,
              planned_start_time = :planned_start_time,
              estimated_duration_minutes = :estimated_duration_minutes,
              internal_notes = :internal_notes
-         WHERE id = :id'
+         WHERE id = :id
+           AND (status <> 'completed' OR :awaiting_shipment = 0)"
     );
     $statement->execute([
         'id' => $id,
@@ -380,7 +397,11 @@ function update_job(int $id, array $data): void
         'title' => $data['title'],
         'description' => $data['description'],
         'job_type' => $data['job_type'],
-        'status' => $data['status'],
+        'report_type' => $data['report_type'],
+        'receipt_method' => $data['receipt_method'],
+        'shipment_number' => $data['shipment_number'],
+        'awaiting_shipment' => (int) $awaitingShipment,
+        'planning_status' => in_array($data['status'], ['draft', 'planned'], true) ? $data['status'] : null,
         'priority' => $data['priority'],
         'assigned_user_id' => $data['assigned_user_id'],
         'planned_date' => $data['planned_date'],
@@ -388,6 +409,10 @@ function update_job(int $id, array $data): void
         'estimated_duration_minutes' => $data['estimated_duration_minutes'],
         'internal_notes' => $data['internal_notes'],
     ]);
+
+    return !$awaitingShipment
+        || $statement->rowCount() > 0
+        || (find_job_by_id($id)['status'] ?? null) !== 'completed';
 }
 
 function cancel_job(int $id): void
@@ -531,6 +556,9 @@ function find_worker_accessible_job_by_id(int $id, array $viewer): ?array
                 j.title,
                 j.description,
                 j.job_type,
+                j.report_type,
+                j.receipt_method,
+                j.shipment_number,
                 j.status,
                 j.priority,
                 j.assigned_user_id,
@@ -619,7 +647,14 @@ function complete_worker_job(int $jobId, int $viewerId, string $viewerRole): boo
                 actual_start_at = COALESCE(actual_start_at, CURRENT_TIMESTAMP),
                 actual_completed_at = CURRENT_TIMESTAMP
             WHERE id = :id
-              AND status = 'in_progress'";
+              AND status = 'in_progress'
+              AND (
+                  report_type <> 'repair_maintenance'
+                  OR (
+                      receipt_method IN ('customer_delivery', 'courier', 'customer_collection')
+                      AND (receipt_method <> 'courier' OR NULLIF(TRIM(shipment_number), '') IS NOT NULL)
+                  )
+              )";
     $params = ['id' => $jobId];
     $sql .= scoped_company_sql('company_id', $params, current_user(), false);
 

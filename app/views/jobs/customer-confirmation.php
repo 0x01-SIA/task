@@ -5,6 +5,10 @@ declare(strict_types=1);
 $confirmation = $customerConfirmation ?? null;
 $confirmationValues = $customerConfirmationValues ?? customer_confirmation_form_values([]);
 $confirmationErrors = $customerConfirmationErrors ?? [];
+if (job_is_courier_repair($job) && $confirmation === null && $confirmationErrors === []) {
+    return;
+}
+
 $canRecordConfirmation = user_can_record_job_customer_confirmation($viewer, $job);
 $canDeleteConfirmation = user_can_delete_job_customer_confirmation($viewer);
 $jobAllowsConfirmation = job_can_accept_customer_confirmation($job);

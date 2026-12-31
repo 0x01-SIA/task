@@ -1,5 +1,31 @@
 document.documentElement.classList.add('js-ready');
 
+const jobReportType = document.querySelector('#report_type');
+const receiptMethodField = document.querySelector('[data-receipt-method-field]');
+const shipmentNumberField = document.querySelector('[data-shipment-number-field]');
+
+if (jobReportType && receiptMethodField && shipmentNumberField) {
+    const receiptMethod = receiptMethodField.querySelector('select');
+    const shipmentNumber = shipmentNumberField.querySelector('input');
+
+    const updateReceiptFields = () => {
+        const isRepair = jobReportType.value === 'repair_maintenance';
+        const isCourier = isRepair && receiptMethod.value === 'courier';
+
+        receiptMethodField.hidden = !isRepair;
+        receiptMethod.disabled = !isRepair;
+        receiptMethod.required = isRepair;
+        shipmentNumberField.hidden = !isCourier;
+        shipmentNumber.disabled = !isCourier;
+        shipmentNumber.required = isCourier && shipmentNumber.hasAttribute('data-required-for-completed');
+    };
+
+    jobReportType.addEventListener('change', updateReceiptFields);
+    receiptMethod.addEventListener('change', updateReceiptFields);
+    window.addEventListener('pageshow', updateReceiptFields);
+    updateReceiptFields();
+}
+
 const customerSelect = document.querySelector('[data-customer-location-filter="customer"]');
 const locationSelect = document.querySelector('[data-customer-location-filter="location"]');
 

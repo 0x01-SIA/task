@@ -210,6 +210,9 @@ function job_inline_customer_return_state(array $values): array
         'title' => $values['title'],
         'description' => $values['description'],
         'job_type' => $values['job_type'],
+        'report_type' => $values['report_type'],
+        'receipt_method' => $values['receipt_method'],
+        'shipment_number' => $values['shipment_number'],
         'priority' => $values['priority'],
         'assigned_user_id' => $values['assigned_user_id'] !== null ? (string) $values['assigned_user_id'] : '',
         'planned_date' => $values['planned_date'],
@@ -705,6 +708,9 @@ function job_form_values(array $source, array $defaults = []): array
     $taskId = array_key_exists('task_id', $source)
         ? positive_int_or_null($source['task_id'])
         : ($defaults['task_id'] ?? null);
+    $reportType = $source['report_type'] ?? $defaults['report_type'] ?? 'standard';
+    $receiptMethod = $source['receipt_method'] ?? $defaults['receipt_method'] ?? '';
+    $shipmentNumber = $source['shipment_number'] ?? $defaults['shipment_number'] ?? '';
 
     return [
         'task_id' => $taskId,
@@ -719,6 +725,9 @@ function job_form_values(array $source, array $defaults = []): array
         'job_type' => in_array(($source['job_type'] ?? $defaults['job_type'] ?? 'installation'), array_keys($typeOptions), true)
             ? (string) ($source['job_type'] ?? $defaults['job_type'] ?? 'installation')
             : 'installation',
+        'report_type' => is_string($reportType) ? $reportType : '',
+        'receipt_method' => is_string($receiptMethod) ? $receiptMethod : '',
+        'shipment_number' => is_string($shipmentNumber) ? trim($shipmentNumber, " \t\r\n") : false,
         'priority' => in_array(($source['priority'] ?? $defaults['priority'] ?? 'normal'), array_keys($priorityOptions), true)
             ? (string) ($source['priority'] ?? $defaults['priority'] ?? 'normal')
             : 'normal',
@@ -1000,7 +1009,9 @@ function validate_customer_confirmation_form(array $values, array $job, ?array $
     }
 
     if (!job_can_accept_customer_confirmation($job)) {
-        $errors['status'] = 'Customer confirmation can only be recorded after the job is completed.';
+        $errors['status'] = job_is_courier_repair($job)
+            ? __('jobs.report.confirmation_skipped')
+            : 'Customer confirmation can only be recorded after the job is completed.';
     }
 
     if (find_job_customer_confirmation((int) $job['id']) !== null) {
@@ -1147,9 +1158,9 @@ function send_stored_job_asset(array $asset, string $disposition = 'attachment')
     exit;
 }
 
-function validate_job_form(array $values): array
+function validate_job_form(array $values, ?string $currentStatus = null): array
 {
-    $errors = [];
+    $errors = validate_job_report_fields($values, $currentStatus === 'completed');
     $activeCompanyId = current_company_id();
     $taskId = $values['task_id'] ?? null;
     $customerId = $values['customer_id'] ?? null;
@@ -1293,6 +1304,11 @@ function save_job_payload(array $values, int $companyId, int $createdByUserId, ?
         'title' => $values['title'],
         'description' => $values['description'] !== '' ? $values['description'] : null,
         'job_type' => $values['job_type'],
+        'report_type' => $values['report_type'],
+        'receipt_method' => job_is_repair_maintenance($values) ? $values['receipt_method'] : null,
+        'shipment_number' => job_is_courier_repair($values) && $values['shipment_number'] !== ''
+            ? $values['shipment_number']
+            : null,
         'status' => derive_job_status($values, $currentStatus),
         'priority' => $values['priority'],
         'assigned_user_id' => $values['assigned_user_id'] !== null ? (int) $values['assigned_user_id'] : null,
@@ -4245,6 +4261,9 @@ try {
                         'title' => (string) $job['title'],
                         'description' => (string) ($job['description'] ?? ''),
                         'job_type' => (string) $job['job_type'],
+                        'report_type' => $job['report_type'],
+                        'receipt_method' => $job['receipt_method'],
+                        'shipment_number' => $job['shipment_number'],
                         'priority' => (string) $job['priority'],
                         'assigned_user_id' => $job['assigned_user_id'] !== null ? (int) $job['assigned_user_id'] : null,
                         'planned_date' => (string) ($job['planned_date'] ?? ''),
@@ -4270,7 +4289,7 @@ try {
             }
 
             $values = job_form_values($_POST);
-            $errors = validate_job_form($values);
+            $errors = validate_job_form($values, (string) $job['status']);
 
             if ($errors !== []) {
                 render('jobs/form', [
@@ -4297,7 +4316,11 @@ try {
                 abort(409, 'Active company required', 'Select an active company before updating a job.');
             }
 
-            update_job((int) $job['id'], save_job_payload($values, $activeCompanyId, (int) ($job['created_by_user_id'] ?? current_user()['id']), (string) $job['status']));
+            if (!update_job((int) $job['id'], save_job_payload($values, $activeCompanyId, (int) ($job['created_by_user_id'] ?? current_user()['id']), (string) $job['status']))) {
+                flash('error', __('jobs.report.edit_conflict'));
+                redirect('/jobs/' . $job['id']);
+            }
+
             flash('success', 'Job updated successfully.');
             redirect('/jobs/' . $job['id']);
             break;
@@ -5018,6 +5041,12 @@ try {
 
             if (!worker_can_complete_job($job)) {
                 flash('error', 'Only in-progress jobs can be completed.');
+                redirect('/work/jobs/' . $matches[1]);
+            }
+
+            $reportErrors = validate_job_report_fields($job, true);
+            if ($reportErrors !== []) {
+                flash('error', reset($reportErrors));
                 redirect('/work/jobs/' . $matches[1]);
             }
 

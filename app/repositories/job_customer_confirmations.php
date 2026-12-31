@@ -209,5 +209,5 @@ function user_can_delete_job_customer_confirmation(array $user): bool
 
 function job_can_accept_customer_confirmation(array $job): bool
 {
-    return (string) ($job['status'] ?? '') === 'completed';
+    return (string) ($job['status'] ?? '') === 'completed' && !job_is_courier_repair($job);
 }

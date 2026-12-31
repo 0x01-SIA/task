@@ -96,12 +96,14 @@ function build_job_report_payload(array $job, string $language): array
     return [
         'language' => $language,
         'labels' => $labels,
-        'title' => $labels['report_title'],
+        'title' => job_is_repair_maintenance($job)
+            ? __('jobs.report.repair_maintenance', [], $language)
+            : $labels['report_title'],
         'generated_at' => gmdate('Y-m-d H:i:s'),
         'job' => $job,
         'task' => $task,
         'company' => $company,
-        'customer_rows' => job_report_customer_rows($job, $labels),
+        'customer_rows' => job_report_customer_rows($job, $labels, $language),
         'performed_work' => job_report_performed_work($job, $task, $notes),
         'work_notes' => job_report_work_notes($job, $notes, $language),
         'materials' => job_report_material_rows($materials, $deviceInstallations, $labels),
@@ -233,6 +235,11 @@ function build_job_report_snapshot_data(
             'id' => (int) ($job['id'] ?? 0),
             'company_id' => (int) ($job['company_id'] ?? 0),
             'job_number' => (string) ($job['job_number'] ?? ''),
+            ...(job_is_repair_maintenance($job) ? [
+                'report_type' => $job['report_type'],
+                'receipt_method' => $job['receipt_method'] ?? null,
+                'shipment_number' => job_is_courier_repair($job) ? ($job['shipment_number'] ?? null) : null,
+            ] : []),
             'title' => (string) ($job['title'] ?? ''),
             'description' => (string) ($job['description'] ?? ''),
             'planned_date' => (string) ($job['planned_date'] ?? ''),
@@ -383,7 +390,7 @@ function job_report_labels(string $language): array
     ];
 }
 
-function job_report_customer_rows(array $job, array $labels): array
+function job_report_customer_rows(array $job, array $labels, string $language): array
 {
     $rows = [];
     $contactName = trim((string) ($job['location_contact_name'] ?? '')) !== ''
@@ -395,8 +402,17 @@ function job_report_customer_rows(array $job, array $labels): array
 
     job_report_add_row($rows, $labels['customer_name'], (string) ($job['customer_name'] ?? ''));
     job_report_add_row($rows, $labels['customer_registration_number'], (string) ($job['customer_registration_number'] ?? ''));
-    job_report_add_row($rows, $labels['location_name'], (string) ($job['location_name'] ?? ''));
-    job_report_add_row($rows, $labels['full_address'], (string) (location_address($job) ?? ''));
+    if (job_is_repair_maintenance($job)) {
+        $receiptLabel = job_receipt_method_options($language)[$job['receipt_method'] ?? ''] ?? '';
+        job_report_add_row($rows, __('jobs.report.receipt_method', [], $language), $receiptLabel);
+        if (job_is_courier_repair($job)) {
+            job_report_add_row($rows, __('jobs.report.shipment_number', [], $language), (string) ($job['shipment_number'] ?? ''));
+        }
+    } else {
+        job_report_add_row($rows, $labels['location_name'], (string) ($job['location_name'] ?? ''));
+        job_report_add_row($rows, $labels['full_address'], (string) (location_address($job) ?? ''));
+    }
+
     job_report_add_row($rows, $labels['contact_person'], $contactName);
     job_report_add_row($rows, $labels['contact_phone'], $contactPhone);
     job_report_add_row($rows, $labels['contact_email'], (string) ($job['customer_contact_email'] ?? ''));
@@ -691,8 +707,10 @@ function render_job_report_pdf(array $payload): string
         job_report_renderer_draw_work_section($renderer, $payload['labels']['comments_section'], $payload['comments'], $payload['labels']['none_recorded']);
     }
 
-    job_report_renderer_draw_confirmation_section($renderer, $payload);
-    job_report_renderer_draw_legal_note($renderer, (string) ($payload['labels']['legal_note'] ?? ''));
+    if (!job_is_courier_repair($payload['job'])) {
+        job_report_renderer_draw_confirmation_section($renderer, $payload);
+        job_report_renderer_draw_legal_note($renderer, (string) ($payload['labels']['legal_note'] ?? ''));
+    }
 
     $jpegPages = job_report_renderer_export_pages($renderer);
 

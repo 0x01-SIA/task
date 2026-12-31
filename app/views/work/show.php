@@ -69,6 +69,7 @@ $mapsSearchUrl = maps_search_url($address);
                     <p class="info-label">Job Type</p>
                     <p class="mb-0"><?= h(job_type_label((string) $job['job_type'])) ?></p>
                 </div>
+                <?php require base_path('app/views/jobs/receipt-details.php'); ?>
                 <div>
                     <p class="info-label">Scheduled Start</p>
                     <p class="mb-0"><?= h(format_job_scheduled_start($job)) ?></p>

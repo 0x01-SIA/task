@@ -1,0 +1,16 @@
+<?php if (job_is_repair_maintenance($job)): ?>
+    <div>
+        <p class="info-label"><?= h(__('jobs.report.type')) ?></p>
+        <p class="mb-0"><?= h(__('jobs.report.repair_maintenance')) ?></p>
+    </div>
+    <div>
+        <p class="info-label"><?= h(__('jobs.report.receipt_method')) ?></p>
+        <p class="mb-0"><?= h(job_receipt_method_options()[$job['receipt_method'] ?? ''] ?? __('common.not_available')) ?></p>
+    </div>
+    <?php if (job_is_courier_repair($job)): ?>
+        <div>
+            <p class="info-label"><?= h(__('jobs.report.shipment_number')) ?></p>
+            <p class="mb-0"><?= h($job['shipment_number'] ?? __('common.not_available')) ?></p>
+        </div>
+    <?php endif; ?>
+<?php endif; ?>
