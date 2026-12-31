@@ -1,3 +1,4 @@
 .env
 /storage/uploads/
 /app/assets/report-signatures/
+/vendor/

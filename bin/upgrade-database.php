@@ -49,6 +49,7 @@ try {
     ensure_job_report_snapshots_table($connection);
     ensure_device_tracking_schema($connection);
     ensure_company_scoped_relationship_integrity($connection);
+    $connection->exec(file_get_contents(base_path('database/accounting-email.sql')));
     migrate_job_asset_storage_paths($connection);
     migrate_existing_job_material_movements($connection);
     ensure_default_company_exists($connection);
@@ -104,6 +105,7 @@ function clear_disposable_application_data(PDO $connection): void
 
     try {
         foreach ([
+            'accounting_email_queue',
             'job_materials',
             'job_customer_confirmations',
             'job_photos',

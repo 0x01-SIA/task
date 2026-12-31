@@ -97,6 +97,7 @@ Run the schema manually:
 
 ```bash
 mysql -u root -p task_app < database/schema.sql
+mysql -u root -p task_app < database/accounting-email.sql
 ```
 
 Load the optional local development seed data:
@@ -120,6 +121,62 @@ php bin/upgrade-database.php
 ```
 
 This upgrade path is idempotent and is the supported deployment path for existing installations. It applies the multi-company schema changes, adds `super_admin` support, and clears only disposable test application data when an older pre-company schema is detected.
+
+## Accounting report delivery
+
+The worker sends one Latvian PDF per completed standard job, repair and maintenance report, goods handover report, or warranty report. Courier reports become final when the job closes. Other reports wait for the existing customer confirmation. The queue retains the report data and signature images from that event in MariaDB, then renders and validates the PDF using the existing report renderer. Changes to live job data do not rewrite that revision. Report views and downloads do not enqueue messages. Jobs closed before accounting email was enabled can be selected individually for a manual send.
+
+### Production setup
+
+From the deployed project directory, install the locked PHPMailer dependency and upgrade the schema before enabling email.
+
+```bash
+cd /var/www/task-app
+composer install --no-dev --prefer-dist --optimize-autoloader
+php bin/upgrade-database.php
+```
+
+In the private `.env`, set `ACCOUNTING_COMPANY_ID` to the active company authorized for delivery. Set `ACCOUNTING_EMAIL`, `MAIL_FROM_ADDRESS`, and `MAIL_FROM_NAME` to the intended recipient and sender. The Google SMTP relay settings are `MAIL_HOST=smtp-relay.gmail.com`, `MAIL_PORT=587`, `MAIL_ENCRYPTION=tls`, `MAIL_SMTP_AUTH=false`, and `MAIL_FORCE_IPV4=true`. STARTTLS and certificate validation are required. The EHLO name comes from the DNS hostname in `APP_URL` or from `MAIL_EHLO_HOST` if set. Other STARTTLS relays can use the same worker. If a relay requires SMTP authentication, set `MAIL_SMTP_AUTH=true` and provide `MAIL_SMTP_USERNAME` and `MAIL_SMTP_PASSWORD` in the private environment.
+
+The application and worker need access to the same MariaDB database. The CLI needs PDO MySQL, OpenSSL with a current system CA store, Fileinfo, Mbstring, and GD with FreeType and a report font. Keep the queue database and its backups private because they contain report data and signature images. Allow a MariaDB packet size above the 16 MiB PDF limit, for example 24 MiB. Keep configuration, private upload storage, and worker logs readable only by the appropriate service accounts. Set `MAIL_ENABLED=true` after configuring the sender, recipient and company.
+
+Run the local configuration check as the application service account. It checks dependencies, database access, the queue table, active company and a usable report font. It does not open an SMTP connection.
+
+```bash
+php bin/process-email-queue.php --check
+```
+
+Use the application service account's crontab, typically `www-data`. With a one-minute schedule, an available worker normally picks up a newly queued report on the next run. Keep cron output private.
+
+```cron
+* * * * * cd /var/www/task-app && /usr/bin/php bin/process-email-queue.php
+```
+
+With no options the worker claims up to five deliveries and stops starting new work after 45 seconds. An in-progress delivery can run past that deadline. The worker exits without sending when disabled. Run `php bin/process-email-queue.php --help` for CLI usage.
+
+### Staging check and delivery recovery
+
+1. Use a staging database with a synthetic company and a loopback or staging SMTP capture relay. Configure a test-only accounting address and a trusted STARTTLS certificate for the staging relay hostname.
+2. Select a completed test report in the configured company as its administrator. If the report requires customer confirmation, record the test confirmation first. Queue the accounting email on the job detail page, then run `php bin/process-email-queue.php` as the service account.
+3. Check the job's accounting email status and the captured message. Verify the only recipient, Latvian subject and document number, and single official PDF with its canonical filename. Then complete a new test job to exercise automatic delivery.
+
+Temporary failures retry after 1, 5, 15, 60 and 240 minutes, with a maximum of six attempts per request. A stalled claim is recovered after its five-minute lease. If the process reached the final SMTP submission step, an expired claim is marked uncertain for review. SMTP acceptance records that the relay accepted the email. It does not confirm inbox delivery.
+
+When a delivery fails, resolve the reported problem before queuing a manual send from the job page. A changed company or recipient invalidates pending requests addressed to the previous configuration. To send a report under the new configuration, select an eligible job in the currently configured company. For an accepted or uncertain request, check the inbox or relay logs first, then confirm the resend in the UI if another email is needed. Each manual request has its own history, requester and Message-ID. Manual requests reuse the saved report data when the same final revision exists. An older report without a saved revision is frozen when the administrator queues it.
+
+### Local regression tests
+
+Point `DB_HOST` at loopback and set `DB_NAME=task_accounting_test`, local database credentials, and a disposable `UPLOAD_BASE_DIR`. The queue suite expects the project's seed fixtures and an empty accounting queue. `setup-database.php` resets the database it targets, so use a separate disposable database.
+
+```bash
+composer install
+php bin/setup-database.php
+php bin/upgrade-database.php
+php tests/accounting-queue.php
+php tests/accounting-smtp.php
+```
+
+The queue test uses a fake mail transport and starts two PHP processes to test concurrent claims. The SMTP test starts loopback-only relays on ephemeral ports and creates test certificates. The tests require PHP CLI with OpenSSL and process execution enabled.
 
 Create the first super admin without manual SQL:
 

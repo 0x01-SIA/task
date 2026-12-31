@@ -1,0 +1,8 @@
+{
+    "name": "task-app/task",
+    "description": "Task App field service management",
+    "require": {
+        "php": ">=8.1",
+        "phpmailer/phpmailer": "^7.0"
+    }
+}

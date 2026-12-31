@@ -26,6 +26,7 @@ if ($connection === null) {
 try {
     reset_database($connection);
     run_sql_file($connection, dirname(__DIR__) . '/database/schema.sql');
+    run_sql_file($connection, dirname(__DIR__) . '/database/accounting-email.sql');
     fwrite(STDOUT, "Schema loaded successfully.\n");
 
     if ($includeSeed) {
@@ -73,6 +74,10 @@ function reset_database(PDO $connection): void
     try {
         $connection->exec(
             'DROP TABLE IF EXISTS
+                accounting_email_queue,
+                job_report_snapshots,
+                device_installation_accessories,
+                device_installations,
                 material_inventory_lines,
                 material_inventories,
                 material_movements,

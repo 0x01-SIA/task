@@ -790,6 +790,9 @@ function job_report_font_path(): string
         '/System/Library/Fonts/Supplemental/Arial.ttf',
         '/System/Library/Fonts/Supplemental/Helvetica.ttf',
     ];
+    if (PHP_OS_FAMILY === 'Windows' && getenv('WINDIR') !== false) {
+        $candidates[] = getenv('WINDIR') . '/Fonts/arial.ttf';
+    }
 
     foreach ($candidates as $candidate) {
         if (is_file($candidate) && is_readable($candidate) && job_report_font_is_usable($candidate)) {
@@ -1158,7 +1161,10 @@ function job_report_renderer_draw_confirmation_section(array &$renderer, array $
         ? trim((string) $payload['worker']['name'])
         : $payload['labels']['not_captured'];
     $workerCompany = trim((string) ($payload['worker']['company_name'] ?? ''));
-    $workerSignaturePath = job_report_worker_signature_path($payload['worker']);
+    $workerSignature = $payload['worker']['signature_png'] ?? null;
+    $customerSignature = $confirmation['signature_png'] ?? null;
+    $workerSignaturePath = $workerSignature === null ? job_report_worker_signature_path($payload['worker']) : '';
+    $customerSignaturePath = trim((string) ($confirmation['signature_path'] ?? ''));
     $customerName = trim((string) ($confirmation['customer_name'] ?? '')) !== ''
         ? trim((string) $confirmation['customer_name'])
         : $payload['labels']['not_captured'];
@@ -1166,10 +1172,10 @@ function job_report_renderer_draw_confirmation_section(array &$renderer, array $
     $workerHeight = 86
         + job_report_renderer_wrapped_height($renderer, $workerName, 13, $columnWidth - 40)
         + ($workerCompany !== '' ? job_report_renderer_wrapped_height($renderer, $workerCompany, 11, $columnWidth - 40) : 0)
-        + job_report_renderer_signature_height($workerSignaturePath);
+        + job_report_renderer_signature_height($workerSignaturePath, $workerSignature);
     $customerHeight = 86
         + job_report_renderer_wrapped_height($renderer, $customerName, 13, $columnWidth - 40)
-        + job_report_renderer_signature_height(trim((string) ($confirmation['signature_path'] ?? '')))
+        + job_report_renderer_signature_height($customerSignaturePath, $customerSignature)
         + ($confirmedAt !== '' ? job_report_renderer_wrapped_height($renderer, $confirmedAt, 10, $columnWidth - 40) : 0);
     $blockHeight = max($workerHeight, $customerHeight);
     $requiredHeight = $sectionGap + $headingHeight + $blockHeight + $sectionBottomSpacing;
@@ -1189,7 +1195,8 @@ function job_report_renderer_draw_confirmation_section(array &$renderer, array $
         $columnWidth,
         $blockHeight,
         $workerSignaturePath,
-        ''
+        '',
+        $workerSignature
     );
     job_report_renderer_draw_confirmation_block(
         $renderer,
@@ -1200,8 +1207,9 @@ function job_report_renderer_draw_confirmation_section(array &$renderer, array $
         $boxTop,
         $columnWidth,
         $blockHeight,
-        trim((string) ($confirmation['signature_path'] ?? '')),
-        $confirmedAt
+        $customerSignaturePath,
+        $confirmedAt,
+        $customerSignature
     );
 
     $renderer['y'] = $boxTop + $blockHeight + $sectionBottomSpacing;
@@ -1209,12 +1217,12 @@ function job_report_renderer_draw_confirmation_section(array &$renderer, array $
 
 function job_report_worker_signature_path(array $worker): string
 {
-    return resolved_user_signature_path($worker);
+    return resolved_user_signature_path($worker) ?? '';
 }
 
-function job_report_renderer_signature_height(string $path): int
+function job_report_renderer_signature_height(string $path, ?string $png): int
 {
-    return $path !== '' && is_file($path) ? 88 : 0;
+    return $png !== null || ($path !== '' && is_file($path)) ? 88 : 0;
 }
 
 function job_report_renderer_draw_confirmation_block(
@@ -1227,7 +1235,8 @@ function job_report_renderer_draw_confirmation_block(
     int $width,
     int $height,
     string $signaturePath,
-    string $confirmedAt
+    string $confirmedAt,
+    ?string $png = null
 ): void {
     $page = &job_report_renderer_current_page($renderer);
     imagefilledrectangle($page, $x, $y, $x + $width, $y + $height, $renderer['colors']['panel']);
@@ -1242,8 +1251,11 @@ function job_report_renderer_draw_confirmation_block(
         $currentY += job_report_renderer_text_block($renderer, $secondary, $x + 18, $currentY + 2, 11, $width - 36, false, $renderer['colors']['muted']);
     }
 
-    if ($signaturePath !== '' && is_file($signaturePath)) {
-        $signature = @imagecreatefrompng($signaturePath);
+    if ($png !== null || ($signaturePath !== '' && is_file($signaturePath))) {
+        $signature = $png === null ? @imagecreatefrompng($signaturePath) : @imagecreatefromstring(base64_decode($png));
+        if ($png !== null && $signature === false) {
+            throw new RuntimeException('The frozen report signature could not be rendered.');
+        }
 
         if ($signature !== false) {
             $srcWidth = imagesx($signature);
@@ -1477,10 +1489,10 @@ function job_report_renderer_export_pages(array &$renderer): array
         $index = array_key_first($renderer['pages']);
         $page = $renderer['pages'][$index];
         ob_start();
-        imagejpeg($page, null, 92);
+        $encoded = imagejpeg($page, null, 92);
         $binary = ob_get_clean();
 
-        if (!is_string($binary)) {
+        if (!$encoded || !is_string($binary) || !str_starts_with($binary, "\xFF\xD8") || !str_ends_with($binary, "\xFF\xD9")) {
             throw new RuntimeException('The report page could not be encoded.');
         }
 

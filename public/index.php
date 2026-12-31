@@ -11,6 +11,7 @@ require base_path('app/repositories/job_assets.php');
 require base_path('app/repositories/job_customer_confirmations.php');
 require base_path('app/repositories/jobs.php');
 require base_path('app/repositories/job_reports.php');
+require base_path('app/repositories/accounting_email.php');
 require base_path('app/repositories/locations.php');
 require base_path('app/repositories/materials.php');
 require base_path('app/repositories/material_stock.php');
@@ -4121,6 +4122,45 @@ try {
             }
 
             flash('success', 'Customer confirmation removed successfully.');
+            redirect('/jobs/' . $job['id']);
+            break;
+
+        case preg_match('#^/jobs/([1-9][0-9]*)/accounting-email$#', $path, $matches) === 1:
+            require_role(['admin']);
+            require_active_company_context();
+
+            if ($method !== 'POST') {
+                abort(405, 'Method not allowed', 'The requested method is not supported for this route.');
+            }
+            $csrfToken = $_POST['_token'] ?? null;
+            if (!verify_csrf_token(is_string($csrfToken) ? $csrfToken : null)) {
+                abort(419, 'Session expired', 'The form token is invalid or has expired.');
+            }
+
+            $viewer = current_user();
+            $job = find_job_by_id((int) $matches[1], $viewer);
+            if ($job === null) {
+                not_found('Job');
+            }
+            if (!accounting_can_manage($viewer, $job)) {
+                abort(403, 'Access denied', 'You do not have permission to send this report.');
+            }
+
+            try {
+                $latest = filter_var($_POST['latest_delivery'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+                if ($latest === false) {
+                    throw new AccountingDeliveryException('request_conflict');
+                }
+                accounting_manual_delivery(
+                    job_reports_connection(), $viewer, $job, $latest, ($_POST['confirm_resend'] ?? null) === '1'
+                );
+                flash('success', __('accounting_email.queued'));
+            } catch (AccountingDeliveryException $exception) {
+                flash('error', __('accounting_email.error.' . $exception->reason));
+            } catch (Throwable) {
+                error_log('[accounting-email] Unable to enqueue a manual delivery.');
+                flash('error', __('accounting_email.error.worker_error'));
+            }
             redirect('/jobs/' . $job['id']);
             break;
 

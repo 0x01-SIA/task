@@ -721,10 +721,28 @@ function complete_worker_job(int $jobId, int $viewerId, string $viewerRole): boo
         $params['viewer_user_id'] = $viewerId;
     }
 
-    $statement = jobs_connection()->prepare($sql);
-    $statement->execute($params);
+    $connection = jobs_connection();
+    $statement = $connection->prepare($sql);
+    $settings = accounting_automatic_settings();
+    if ($settings === null) {
+        $statement->execute($params);
+        return $statement->rowCount() > 0;
+    }
 
-    return $statement->rowCount() > 0;
+    $connection->beginTransaction();
+    try {
+        $statement->execute($params);
+        $completed = $statement->rowCount() > 0;
+        if ($completed) {
+            accounting_record_completion($connection, $jobId, $settings);
+        }
+        $connection->commit();
+        return $completed;
+    } finally {
+        if ($connection->inTransaction()) {
+            $connection->rollBack();
+        }
+    }
 }
 
 function list_job_notes(int $jobId): array

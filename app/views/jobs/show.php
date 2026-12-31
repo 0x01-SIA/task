@@ -55,6 +55,10 @@ $materialRouteBase = '/jobs/' . $job['id'] . '/materials';
         <div class="alert alert-danger mb-0" role="alert"><?= h($errorMessage) ?></div>
     <?php endif; ?>
 
+    <?php if (job_can_generate_report($job) && accounting_can_manage($viewer, $job)): ?>
+        <?php require base_path('app/views/jobs/accounting-email.php'); ?>
+    <?php endif; ?>
+
     <section class="card shadow-sm border-0">
         <div class="card-body p-4">
             <div class="info-grid">

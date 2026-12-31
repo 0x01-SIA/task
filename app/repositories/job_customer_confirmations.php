@@ -81,10 +81,14 @@ function create_job_customer_confirmation(
     $storedFilename = bin2hex(random_bytes(16)) . '.png';
     $storagePath = $directory . DIRECTORY_SEPARATOR . $storedFilename;
     $connection = job_customer_confirmation_connection();
+    $settings = accounting_automatic_settings();
 
     $connection->beginTransaction();
 
     try {
+        if ($settings !== null && !accounting_lock_job($connection, $jobId, $settings['company_id'])) {
+            throw new RuntimeException('The completed job is no longer available.');
+        }
         if (file_put_contents($storagePath, $signatureBinary, LOCK_EX) === false) {
             throw new RuntimeException('The signature could not be stored.');
         }
@@ -121,6 +125,9 @@ function create_job_customer_confirmation(
             'confirmed_by_user_id' => $confirmedByUserId,
         ]);
 
+        if ($settings !== null) {
+            accounting_record_confirmation($connection, $jobId, $settings);
+        }
         $connection->commit();
     } catch (Throwable $exception) {
         if ($connection->inTransaction()) {
@@ -137,16 +144,19 @@ function create_job_customer_confirmation(
 
 function delete_job_customer_confirmation(int $jobId): bool
 {
-    $confirmation = find_job_customer_confirmation($jobId);
-
-    if ($confirmation === null) {
-        return false;
-    }
-
     $connection = job_customer_confirmation_connection();
     $connection->beginTransaction();
 
     try {
+        if (!accounting_lock_job($connection, $jobId, (int) current_company_id())) {
+            $connection->rollBack();
+            return false;
+        }
+        $confirmation = find_job_customer_confirmation($jobId);
+        if ($confirmation === null) {
+            $connection->rollBack();
+            return false;
+        }
         $statement = $connection->prepare(
             'DELETE FROM job_customer_confirmations
              WHERE job_id = :job_id
