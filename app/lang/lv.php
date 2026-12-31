@@ -15,6 +15,7 @@ return [
             'type' => 'Akta veids',
             'standard' => 'Standarta uzstādīšana',
             'repair_maintenance' => 'Iekārtu remonta/apkopes akts',
+            'goods_handover' => 'Preču pieņemšanas-nodošanas akts',
             'receipt_method' => 'Saņemšanas veids',
             'select_receipt_method' => 'Izvēlieties saņemšanas veidu',
             'customer_delivery' => 'Klienta piegāde',
@@ -26,6 +27,8 @@ return [
             'invalid_shipment_number' => 'Ievadiet sūtījuma numuru vienā rindā, nepārsniedzot 255 rakstzīmes.',
             'required_shipment_number' => 'Pirms darba pabeigšanas ievadiet sūtījuma numuru.',
             'confirmation_skipped' => 'Kurjerpasta remonta darbiem klienta apstiprinājums nav nepieciešams.',
+            'goods_handover_confirmation_skipped' => 'Preču pieņemšanas-nodošanas darbiem ar kurjerpastu klienta apstiprinājums nav nepieciešams.',
+            'goods_handover_courier_footer' => 'Dokuments sagatavots elektroniski Izpildītāja darbu vadības sistēmā. Puses atzīst šādā veidā sagatavotu aktu par juridiski saistošu un spēkā esošu. Saņemšanas faktu apliecina piegādes apstiprinājums.',
             'edit_conflict' => 'Darbs tika pabeigts rediģēšanas laikā. Ievadiet sūtījuma numuru un saglabājiet vēlreiz.',
         ],
         'status' => [

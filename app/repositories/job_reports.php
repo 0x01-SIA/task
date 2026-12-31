@@ -96,8 +96,8 @@ function build_job_report_payload(array $job, string $language): array
     return [
         'language' => $language,
         'labels' => $labels,
-        'title' => job_is_repair_maintenance($job)
-            ? __('jobs.report.repair_maintenance', [], $language)
+        'title' => job_uses_receipt_workflow($job)
+            ? job_report_type_options($language)[$job['report_type']]
             : $labels['report_title'],
         'generated_at' => gmdate('Y-m-d H:i:s'),
         'job' => $job,
@@ -235,10 +235,10 @@ function build_job_report_snapshot_data(
             'id' => (int) ($job['id'] ?? 0),
             'company_id' => (int) ($job['company_id'] ?? 0),
             'job_number' => (string) ($job['job_number'] ?? ''),
-            ...(job_is_repair_maintenance($job) ? [
+            ...(job_uses_receipt_workflow($job) ? [
                 'report_type' => $job['report_type'],
                 'receipt_method' => $job['receipt_method'] ?? null,
-                'shipment_number' => job_is_courier_repair($job) ? ($job['shipment_number'] ?? null) : null,
+                'shipment_number' => job_is_courier_receipt($job) ? ($job['shipment_number'] ?? null) : null,
             ] : []),
             'title' => (string) ($job['title'] ?? ''),
             'description' => (string) ($job['description'] ?? ''),
@@ -402,10 +402,10 @@ function job_report_customer_rows(array $job, array $labels, string $language): 
 
     job_report_add_row($rows, $labels['customer_name'], (string) ($job['customer_name'] ?? ''));
     job_report_add_row($rows, $labels['customer_registration_number'], (string) ($job['customer_registration_number'] ?? ''));
-    if (job_is_repair_maintenance($job)) {
+    if (job_uses_receipt_workflow($job)) {
         $receiptLabel = job_receipt_method_options($language)[$job['receipt_method'] ?? ''] ?? '';
         job_report_add_row($rows, __('jobs.report.receipt_method', [], $language), $receiptLabel);
-        if (job_is_courier_repair($job)) {
+        if (job_is_courier_receipt($job)) {
             job_report_add_row($rows, __('jobs.report.shipment_number', [], $language), (string) ($job['shipment_number'] ?? ''));
         }
     } else {
@@ -707,9 +707,11 @@ function render_job_report_pdf(array $payload): string
         job_report_renderer_draw_work_section($renderer, $payload['labels']['comments_section'], $payload['comments'], $payload['labels']['none_recorded']);
     }
 
-    if (!job_is_courier_repair($payload['job'])) {
+    if (!job_is_courier_receipt($payload['job'])) {
         job_report_renderer_draw_confirmation_section($renderer, $payload);
         job_report_renderer_draw_legal_note($renderer, (string) ($payload['labels']['legal_note'] ?? ''));
+    } elseif ($payload['job']['report_type'] === 'goods_handover') {
+        job_report_renderer_draw_legal_note($renderer, __('jobs.report.goods_handover_courier_footer', [], 'lv'));
     }
 
     $jpegPages = job_report_renderer_export_pages($renderer);
@@ -721,7 +723,11 @@ function job_report_renderer_create(array $payload): array
 {
     $fontRegular = job_report_font_path();
     $fontBold = $fontRegular;
-    $accentColor = job_is_repair_maintenance($payload['job']) ? [220, 105, 28] : [65, 109, 181];
+    $accentColor = match ($payload['job']['report_type'] ?? 'standard') {
+        'goods_handover' => [47, 133, 90],
+        'repair_maintenance' => [220, 105, 28],
+        default => [65, 109, 181],
+    };
     $pageWidth = 1240;
     $pageHeight = 1754;
     $margin = 86;

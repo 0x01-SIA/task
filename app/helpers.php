@@ -1309,6 +1309,7 @@ function job_report_type_options(?string $locale = null): array
     return [
         'standard' => __('jobs.report.standard', [], $locale),
         'repair_maintenance' => __('jobs.report.repair_maintenance', [], $locale),
+        'goods_handover' => __('jobs.report.goods_handover', [], $locale),
     ];
 }
 
@@ -1326,9 +1327,14 @@ function job_is_repair_maintenance(array $job): bool
     return ($job['report_type'] ?? 'standard') === 'repair_maintenance';
 }
 
-function job_is_courier_repair(array $job): bool
+function job_uses_receipt_workflow(array $job): bool
 {
-    return job_is_repair_maintenance($job) && ($job['receipt_method'] ?? null) === 'courier';
+    return in_array($job['report_type'] ?? 'standard', ['repair_maintenance', 'goods_handover'], true);
+}
+
+function job_is_courier_receipt(array $job): bool
+{
+    return job_uses_receipt_workflow($job) && ($job['receipt_method'] ?? null) === 'courier';
 }
 
 function validate_job_report_fields(array $job, bool $requireShipmentNumber = false): array
@@ -1337,7 +1343,7 @@ function validate_job_report_fields(array $job, bool $requireShipmentNumber = fa
         return ['report_type' => __('jobs.report.invalid_type')];
     }
 
-    if (!job_is_repair_maintenance($job)) {
+    if (!job_uses_receipt_workflow($job)) {
         return [];
     }
 
@@ -1345,7 +1351,7 @@ function validate_job_report_fields(array $job, bool $requireShipmentNumber = fa
         return ['receipt_method' => __('jobs.report.invalid_receipt_method')];
     }
 
-    if (job_is_courier_repair($job)) {
+    if (job_is_courier_receipt($job)) {
         $shipmentNumber = $job['shipment_number'] ?? '';
         if (!is_string($shipmentNumber) || preg_match('/\A[^\p{Cc}]{0,255}\z/u', $shipmentNumber) !== 1) {
             return ['shipment_number' => __('jobs.report.invalid_shipment_number')];

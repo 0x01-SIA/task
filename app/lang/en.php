@@ -15,6 +15,7 @@ return [
             'type' => 'Report type',
             'standard' => 'Standard installation',
             'repair_maintenance' => 'Equipment repair/maintenance report',
+            'goods_handover' => 'Goods handover and acceptance report',
             'receipt_method' => 'Receipt method',
             'select_receipt_method' => 'Select a receipt method',
             'customer_delivery' => 'Customer delivery',
@@ -26,6 +27,7 @@ return [
             'invalid_shipment_number' => 'Enter a shipment number of up to 255 characters on one line.',
             'required_shipment_number' => 'Enter a shipment number before completing this job.',
             'confirmation_skipped' => 'Courier repair jobs do not require customer confirmation.',
+            'goods_handover_confirmation_skipped' => 'Courier goods handover jobs do not require customer confirmation.',
             'edit_conflict' => 'The job was completed while you were editing. Enter a shipment number and save again.',
         ],
         'status' => [

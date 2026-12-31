@@ -366,7 +366,7 @@ function create_job(array $data): int
 
 function update_job(int $id, array $data): bool
 {
-    $awaitingShipment = job_is_courier_repair($data) && $data['shipment_number'] === null;
+    $awaitingShipment = job_is_courier_receipt($data) && $data['shipment_number'] === null;
     $statement = jobs_connection()->prepare(
         "UPDATE jobs
          SET company_id = :company_id,
@@ -650,7 +650,7 @@ function complete_worker_job(int $jobId, int $viewerId, string $viewerRole): boo
             WHERE id = :id
               AND status = 'in_progress'
               AND (
-                  report_type <> 'repair_maintenance'
+                  report_type NOT IN ('repair_maintenance', 'goods_handover')
                   OR (
                       receipt_method IN ('customer_delivery', 'courier', 'customer_collection')
                       AND (receipt_method <> 'courier' OR NULLIF(TRIM(shipment_number), '') IS NOT NULL)

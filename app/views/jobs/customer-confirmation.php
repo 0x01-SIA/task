@@ -5,7 +5,7 @@ declare(strict_types=1);
 $confirmation = $customerConfirmation ?? null;
 $confirmationValues = $customerConfirmationValues ?? customer_confirmation_form_values([]);
 $confirmationErrors = $customerConfirmationErrors ?? [];
-if (job_is_courier_repair($job) && $confirmation === null && $confirmationErrors === []) {
+if (job_is_courier_receipt($job) && $confirmation === null && $confirmationErrors === []) {
     return;
 }
 

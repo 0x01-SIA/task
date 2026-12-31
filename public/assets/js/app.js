@@ -9,12 +9,12 @@ if (jobReportType && receiptMethodField && shipmentNumberField) {
     const shipmentNumber = shipmentNumberField.querySelector('input');
 
     const updateReceiptFields = () => {
-        const isRepair = jobReportType.value === 'repair_maintenance';
-        const isCourier = isRepair && receiptMethod.value === 'courier';
+        const usesReceiptWorkflow = jobReportType.selectedOptions[0]?.hasAttribute('data-uses-receipt-workflow') ?? false;
+        const isCourier = usesReceiptWorkflow && receiptMethod.value === 'courier';
 
-        receiptMethodField.hidden = !isRepair;
-        receiptMethod.disabled = !isRepair;
-        receiptMethod.required = isRepair;
+        receiptMethodField.hidden = !usesReceiptWorkflow;
+        receiptMethod.disabled = !usesReceiptWorkflow;
+        receiptMethod.required = usesReceiptWorkflow;
         shipmentNumberField.hidden = !isCourier;
         shipmentNumber.disabled = !isCourier;
         shipmentNumber.required = isCourier && shipmentNumber.hasAttribute('data-required-for-completed');

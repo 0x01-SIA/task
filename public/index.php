@@ -1009,8 +1009,11 @@ function validate_customer_confirmation_form(array $values, array $job, ?array $
     }
 
     if (!job_can_accept_customer_confirmation($job)) {
-        $errors['status'] = job_is_courier_repair($job)
-            ? __('jobs.report.confirmation_skipped')
+        $courierMessageKey = job_is_repair_maintenance($job)
+            ? 'jobs.report.confirmation_skipped'
+            : 'jobs.report.goods_handover_confirmation_skipped';
+        $errors['status'] = job_is_courier_receipt($job)
+            ? __($courierMessageKey)
             : 'Customer confirmation can only be recorded after the job is completed.';
     }
 
@@ -1305,8 +1308,8 @@ function save_job_payload(array $values, int $companyId, int $createdByUserId, ?
         'description' => $values['description'] !== '' ? $values['description'] : null,
         'job_type' => $values['job_type'],
         'report_type' => $values['report_type'],
-        'receipt_method' => job_is_repair_maintenance($values) ? $values['receipt_method'] : null,
-        'shipment_number' => job_is_courier_repair($values) && $values['shipment_number'] !== ''
+        'receipt_method' => job_uses_receipt_workflow($values) ? $values['receipt_method'] : null,
+        'shipment_number' => job_is_courier_receipt($values) && $values['shipment_number'] !== ''
             ? $values['shipment_number']
             : null,
         'status' => derive_job_status($values, $currentStatus),

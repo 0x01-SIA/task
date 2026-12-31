@@ -6,8 +6,8 @@ $newCustomerUrl = app_url('/customers/create?' . http_build_query([
     'return_to' => 'jobs_create',
     'return_state' => encode_customer_return_state(job_inline_customer_return_state($values)),
 ]));
-$isRepair = job_is_repair_maintenance($values);
-$isCourier = job_is_courier_repair($values);
+$usesReceiptWorkflow = job_uses_receipt_workflow($values);
+$isCourier = job_is_courier_receipt($values);
 $isCompleted = ($job['status'] ?? '') === 'completed';
 ?>
 <div class="d-grid gap-4">
@@ -150,7 +150,11 @@ $isCompleted = ($job['status'] ?? '') === 'completed';
                         <label class="form-label" for="report_type"><?= h(__('jobs.report.type')) ?></label>
                         <select class="form-select<?= isset($errors['report_type']) ? ' is-invalid' : '' ?>" id="report_type" name="report_type" required>
                             <?php foreach (job_report_type_options() as $value => $label): ?>
-                                <option value="<?= h($value) ?>" <?= $values['report_type'] === $value ? 'selected' : '' ?>><?= h($label) ?></option>
+                                <option
+                                    value="<?= h($value) ?>"
+                                    <?= job_uses_receipt_workflow(['report_type' => $value]) ? 'data-uses-receipt-workflow' : '' ?>
+                                    <?= $values['report_type'] === $value ? 'selected' : '' ?>
+                                ><?= h($label) ?></option>
                             <?php endforeach; ?>
                         </select>
                         <?php if (isset($errors['report_type'])): ?>
@@ -158,9 +162,9 @@ $isCompleted = ($job['status'] ?? '') === 'completed';
                         <?php endif; ?>
                     </div>
 
-                    <div class="col-md-4" data-receipt-method-field<?= $isRepair ? '' : ' hidden' ?>>
+                    <div class="col-md-4" data-receipt-method-field<?= $usesReceiptWorkflow ? '' : ' hidden' ?>>
                         <label class="form-label" for="receipt_method"><?= h(__('jobs.report.receipt_method')) ?></label>
-                        <select class="form-select<?= isset($errors['receipt_method']) ? ' is-invalid' : '' ?>" id="receipt_method" name="receipt_method" <?= $isRepair ? 'required' : 'disabled' ?>>
+                        <select class="form-select<?= isset($errors['receipt_method']) ? ' is-invalid' : '' ?>" id="receipt_method" name="receipt_method" <?= $usesReceiptWorkflow ? 'required' : 'disabled' ?>>
                             <option value=""><?= h(__('jobs.report.select_receipt_method')) ?></option>
                             <?php foreach (job_receipt_method_options() as $value => $label): ?>
                                 <option value="<?= h($value) ?>" <?= $values['receipt_method'] === $value ? 'selected' : '' ?>><?= h($label) ?></option>
